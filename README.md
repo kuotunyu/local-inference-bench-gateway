@@ -6,7 +6,9 @@
 
 一個 evidence-first 的本機推論工程專案：以共同 workload 比較 llama.cpp、Ollama 與 LM Studio，並提供具備 Alias Routing、ordered Failover、Backpressure、Streaming pass-through 與 SQLite Telemetry 的 OpenAI-compatible FastAPI Gateway。
 
-這個 repository 將共同 Async Benchmark Client、OpenAI-compatible FastAPI Gateway 與 evidence-first Operations Console 組合成一個可審查系統。llama.cpp、Ollama 與 LM Studio 這些 Backend engines 都是另行安裝、啟動與管理的外部程序。
+**只用 CPU 就能驗證。** 請在完整 Git clone 的根目錄執行 [SETUP 的三行指令](SETUP.md#cpu-only-reviewer-setup)。除 Python 與 uv 外，完整測試還需要 Bash（Windows 可用 Git Bash）。測試使用模擬後端與暫存 SQLite，無須 GPU、模型、Docker 或推論服務。最後應看到六項 `OK` 和 `release checks passed`。下圖是操作台示意，量測環境與彙總數據見[評估報告](EVAL_REPORT.md)。
+
+**請求中斷後，下一位使用者還能進來嗎？** 在只有一個名額時，[同時進來的第二筆請求回 429](tests/test_stream_ownership.py#L269-L283)。[第一筆在收到回應前取消，下一筆就能回 200](tests/test_stream_ownership.py#L139-L145)。[所有後端都斷線時回 502，也會歸還名額](tests/test_stream_ownership.py#L287-L296)。
 
 ![Operations Console Demo Mode](docs/assets/operations-console-overview.png)
 
@@ -234,7 +236,7 @@ uv run --frozen pytest -q
 uv run --frozen python -m release_checks.cli
 ```
 
-這個 repository **不會安裝或啟動 Backend engine**。CPU reviewer path 只使用 mocked HTTP backends、temporary SQLite 與靜態 aggregate evidence，不會連線 `gateway/models.yaml` 內的 engine URL。
+安裝完整依賴後，只核對上述名額回收案例可執行 `uv run --frozen pytest -q tests/test_stream_ownership.py`。CPU 驗證使用模擬 HTTP 後端、暫存 SQLite 和既有彙總資料，不會連線到 `gateway/models.yaml` 內的服務。實際推論用的 llama.cpp、Ollama 或 LM Studio 需另行安裝和啟動。
 
 ## 設計決策與誠實範圍
 
