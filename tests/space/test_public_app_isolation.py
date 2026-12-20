@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import html
 import json
 import re
 import socket
+import sys
 import urllib.request
+from contextlib import ExitStack
 from pathlib import Path
 
 import httpx
@@ -115,9 +118,21 @@ def test_every_public_page_ignores_hostile_environment_and_never_opens_socket(
     ):
         monkeypatch.setenv(key, "http://attacker.invalid/secret")
 
-    _block_network(monkeypatch)
-    hostile = AppTest.from_file(str(APP_PATH)).run(timeout=20)
-    hostile.radio[0].set_value(page).run(timeout=20)
+    # On Windows each Streamlit AppTest.run creates an asyncio loop whose
+    # wakeup socketpair uses loopback TCP. Prepare both before blocking all
+    # connects, including loopback, during the two application runs.
+    with ExitStack() as stack:
+        if sys.platform == "win32":
+            loops = []
+            for _ in range(2):
+                loop = asyncio.new_event_loop()
+                stack.callback(loop.close)
+                loops.append(loop)
+            monkeypatch.setattr(asyncio, "new_event_loop", loops.pop)
+
+        _block_network(monkeypatch)
+        hostile = AppTest.from_file(str(APP_PATH)).run(timeout=20)
+        hostile.radio[0].set_value(page).run(timeout=20)
     assert not hostile.exception
     assert semantic_app_snapshot(hostile) == clean_snapshot
 
