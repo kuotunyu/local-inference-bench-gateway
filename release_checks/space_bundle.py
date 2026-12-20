@@ -52,7 +52,7 @@ _EVIDENCE_ARTIFACT_PATHS = {
     "bench/results/vram_usage.png",
 }
 _REQUIRED_DEPENDENCIES = (
-    "streamlit==1.61.1",
+    "streamlit==1.68.0",
     "pandas==3.0.5",
     "altair==6.2.2",
 )

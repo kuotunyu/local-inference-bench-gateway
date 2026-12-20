@@ -251,7 +251,7 @@ def test_bundle_verifier_uses_source_commit_lock_not_dirty_checkout(tmp_path: Pa
     lock_path = repo_root / "uv.lock"
     lock_text = lock_path.read_text(encoding="utf-8")
     mutated = lock_text.replace(
-        'name = "streamlit"\nversion = "1.61.1"',
+        'name = "streamlit"\nversion = "1.68.0"',
         'name = "streamlit"\nversion = "0.0.0"',
     )
     assert mutated != lock_text
@@ -533,7 +533,7 @@ def test_valid_exported_bundle_passes_every_policy(tmp_path: Path) -> None:
         == hashlib.sha256(Path("bench/results/provenance.json").read_bytes()).hexdigest()
     )
     assert (bundle / "requirements.txt").read_text(encoding="utf-8").splitlines() == [
-        "streamlit==1.61.1",
+        "streamlit==1.68.0",
         "pandas==3.0.5",
         "altair==6.2.2",
     ]
