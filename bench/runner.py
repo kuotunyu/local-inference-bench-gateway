@@ -1,12 +1,12 @@
 """Executes the benchmark test matrix against one engine: warmup, then timed repeats, to JSONL.
 
-Two test types (see SETUP.md for the public methodology):
+Two test types (see EVAL_REPORT.md for the public methodology):
   concurrency -- short prompt, sweep concurrency levels {1,4,8,16}, N concurrent requests per
                  batch, aggregate decode throughput per batch.
   prefill     -- long calibrated prompt (2k/8k tokens), single request at a time, TTFT is the
                  prefill-time measurement.
 
-Each engine's server must already be running with the matching profile (see SETUP.md):
+Each engine's server must already be running with the matching profile (see bench/config.yaml):
   concurrency test type -> server profile "concurrency" (per_slot_ctx=4096, slots=16)
   prefill test type     -> server profile "prefill" (per_slot_ctx=16384, slots=1)
 """

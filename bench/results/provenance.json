@@ -37,7 +37,7 @@
       "top_p": 1.0,
       "max_tokens": 256,
       "seed": 42,
-      "request_nonce": "random 8-character nonce prepended to every measured user prompt",
+      "request_nonce": "random 8-character nonce prepended to every measured user prompt in the three-engine workload matrix; the gateway overhead check used one fixed prompt without a nonce",
       "engine_isolation": "one measured engine resident on the GPU at a time"
     },
     "public_raw_request_runs": false,
