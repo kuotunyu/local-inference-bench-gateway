@@ -110,6 +110,12 @@ def test_space_streamlit_config_disables_usage_stats_and_uses_morandi_theme() ->
     assert "address" not in config.get("server", {})
 
 
+def test_space_streamlit_config_limits_uploads_to_one_megabyte() -> None:
+    config = tomllib.loads((SPACE_ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
+
+    assert config["server"]["maxUploadSize"] == 1
+
+
 def test_space_dockerfile_installs_disabled_usage_stats_config() -> None:
     config = tomllib.loads((SPACE_ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
     dockerfile = (SPACE_ROOT / "Dockerfile").read_text(encoding="utf-8")
