@@ -111,7 +111,7 @@ Streaming request 從上游連線開始到 stream 結束、失敗或取消之前
 
 ## Benchmark 證據鏈
 
-這條證據鏈用五個 stage 分開 input、measurement、publication boundary、verification 與 presentation；每個 measured request 都先加入 random nonce，避免 repeated prefix cache 改變 prefill 量測性質。
+這條證據鏈用五個 stage 分開 input、measurement、publication boundary、verification 與 presentation；三引擎 workload matrix 的每個 measured request 都先加入 random nonce，避免 repeated prefix cache 改變 prefill 量測性質（Gateway 延遲檢查例外：直連與經 Gateway 兩邊使用同一個固定 prompt，沒有 nonce）。
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "18px"}, "flowchart": {"nodeSpacing": 32, "rankSpacing": 42}}}%%

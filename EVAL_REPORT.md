@@ -107,7 +107,9 @@ contention, multiple workers, or production load.
 
 ## Cache-control methodology
 
-Every measured request prepended a random eight-character nonce to the user prompt. The nonce was
+Every measured request in the three-engine workload matrix prepended a random eight-character
+nonce to the user prompt. The gateway latency check above did not: both arms sent the same fixed
+prompt. (Corrected 2026-12-22: the original sentence covered every measured request.) The nonce was
 placed early so the remaining prefix could not reuse the preceding request's KV state. After this
 method correction, the published aggregate runs were collected again. Exact historical
 before/after cache-hit timings are not included because no public artifact supports those numbers.

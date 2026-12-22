@@ -39,6 +39,7 @@ Health and API examples:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:9000/health
+$env:GATEWAY_API_KEY = "<the same value you put in .env>"  # .env is read only by the gateway process
 $headers = @{ Authorization = "Bearer $env:GATEWAY_API_KEY" }
 Invoke-RestMethod http://127.0.0.1:9000/v1/models -Headers $headers
 ```
@@ -100,10 +101,15 @@ and can consume substantial disk, VRAM, and time.
    sampling values, and OpenAI-compatible endpoint. Verify prompt-token parity before timing.
 4. Confirm only the measured engine is resident on the GPU and that the system is not spilling to
    host memory.
-5. Run `python -m bench.runner` only after reading `bench/config.yaml`; it writes request-level raw
-   output to an ignored directory. Never publish that output without a separate privacy review.
-6. Run `python -m bench.analyze` to produce summaries in a staging location. Do not overwrite the
-   committed evidence unless intentionally creating a new, fully reviewed benchmark release.
+5. Read `bench/config.yaml` first, then run
+   `uv run --frozen --extra bench python -m bench.runner --engine <llamacpp|ollama|lmstudio> --test <concurrency|prefill>`.
+   It writes request-level raw output to an ignored directory. Never publish that output without a
+   separate privacy review.
+6. `python -m bench.analyze` writes to `paths.summary_dir`, which is the committed `bench/results`
+   directory in the default config. Copy `bench/config.yaml`, point `summary_dir` at a staging
+   folder, and run `uv run --frozen --extra bench python -m bench.analyze --config <your copy>`.
+   Do not overwrite the committed evidence unless intentionally creating a new, fully reviewed
+   benchmark release.
 
 The committed evidence remains the 2026-07-17 run. A reproduction on different hardware or newer
 software is a new experiment, not a validation that should silently replace it.

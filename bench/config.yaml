@@ -1,5 +1,5 @@
 # Benchmark configuration shared by all bench/*.py scripts.
-# Engine base_url values assume every engine is bound to 127.0.0.1 (see SETUP.md for ports).
+# Engine base_url values assume every engine is bound to 127.0.0.1 on the ports below.
 
 engines:
   llamacpp:
@@ -10,7 +10,7 @@ engines:
     base_url: "http://127.0.0.1:11434/v1"
     # Ollama bakes context size into the model via Modelfile `PARAMETER num_ctx` (llama-server/LM
     # Studio take it as a server launch flag instead), so matching per_slot_ctx across engines
-    # needs two separate Ollama model tags -- one per server profile. See SETUP.md.
+    # needs two separate Ollama model tags -- one per server profile.
     model: "bench-model-c"
     model_by_test:
       concurrency: "bench-model-c"
@@ -44,7 +44,7 @@ concurrency_levels: [1, 4, 8, 16]
 prompt_token_targets: [2000, 8000]
 prompt_tolerance_pct: 2.0
 
-# Two server profiles (see SETUP.md for exact per-engine launch flags/env vars).
+# Two server profiles. Exact per-engine launch flags are not published; match these values yourself.
 server_profiles:
   concurrency:
     per_slot_ctx: 4096
