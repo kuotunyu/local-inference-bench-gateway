@@ -51,7 +51,10 @@ def build_concurrency_summary(raw_dir: Path) -> pd.DataFrame:
 
         for concurrency, batches in sorted(by_c.items()):
             agg_tok_s = [
-                b["aggregate_tokens_per_sec"] for b in batches if b.get("aggregate_tokens_per_sec")
+                b["aggregate_tokens_per_sec"]
+                for b in batches
+                # 0.0 is a real measurement: every request in that batch failed.
+                if b.get("aggregate_tokens_per_sec") is not None
             ]
             all_ttft = [
                 req["ttft_s"]

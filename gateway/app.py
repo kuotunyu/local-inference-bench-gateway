@@ -259,16 +259,23 @@ async def chat_completions(request: Request):
             usage_holder: dict = {}
 
             async def logged_stream():
+                t_first_text: float | None = None
+
+                def on_text() -> None:
+                    nonlocal t_first_text
+                    if t_first_text is None:
+                        t_first_text = time.perf_counter()
+
                 try:
-                    t_first_byte = None
                     async for chunk in backends.forward_stream_chunks(
-                        handle, client_wants_usage, usage_callback=usage_holder.update
+                        handle,
+                        client_wants_usage,
+                        usage_callback=usage_holder.update,
+                        text_callback=on_text,
                     ):
-                        if t_first_byte is None:
-                            t_first_byte = time.perf_counter()
                         yield chunk
                     total_ms = (time.perf_counter() - t_start) * 1000
-                    ttft_ms = (t_first_byte - t_start) * 1000 if t_first_byte else None
+                    ttft_ms = (t_first_text - t_start) * 1000 if t_first_text else None
                     await _log_request_safely(
                         db_path,
                         alias=alias,

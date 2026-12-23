@@ -78,6 +78,10 @@ timeout, indexes, and schema version 1 make the local database predictable under
 concurrency. A telemetry write failure emits a fixed local warning but never replaces a valid
 completion or blocks failover.
 
+For successful streams, `ttft_ms` is the time to the first chunk with non-empty `delta.content`.
+Role-only chunks do not count, and a stream without text stores no TTFT. Rows written by earlier
+versions timed the first forwarded event instead.
+
 ## Shutdown behavior
 
 The application lifespan owns the shared HTTP client and health-check task. Nested `finally`
