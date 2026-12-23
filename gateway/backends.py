@@ -120,11 +120,20 @@ async def open_stream(
     return StreamHandle(ctx, response)
 
 
+def _has_text(choices: object) -> bool:
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return False
+    delta = choices[0].get("delta")
+    return isinstance(delta, dict) and bool(delta.get("content"))
+
+
 async def forward_stream_chunks(
     handle: StreamHandle,
     client_wants_usage: bool,
     usage_callback: Callable[[dict], None] | None = None,
+    text_callback: Callable[[], None] | None = None,
 ) -> AsyncIterator[bytes]:
+    """Relays SSE lines. `text_callback` fires just before each chunk that carries text."""
     try:
         async for raw_line in handle.response.aiter_lines():
             if not raw_line:
@@ -146,6 +155,8 @@ async def forward_stream_chunks(
                             usage_callback(usage)
                         if not choices and not client_wants_usage:
                             continue
+                    if text_callback and _has_text(choices):
+                        text_callback()
             yield (raw_line + "\n\n").encode("utf-8")
     finally:
         await handle.close()

@@ -37,6 +37,7 @@ class RequestResult:
     total_time_s: float | None = None
     tokens_per_sec: float | None = None
     finish_reason: str | None = None
+    saw_done: bool = False  # the stream closed with "data: [DONE]"
     response_text: str = ""
     error: str | None = None
     status_code: int | None = None
@@ -84,6 +85,7 @@ async def stream_chat_completion(
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     finish_reason: str | None = None
+    saw_done = False
     text_parts: list[str] = []
     n_content_chunks = 0
 
@@ -106,6 +108,7 @@ async def stream_chat_completion(
                     continue
                 data = line[len("data:") :].strip()
                 if data == "[DONE]":
+                    saw_done = True
                     break
                 try:
                     chunk = json.loads(data)
@@ -113,6 +116,13 @@ async def stream_chat_completion(
                     continue
 
                 now = time.perf_counter()
+                if chunk.get("error"):
+                    return RequestResult(
+                        engine=engine_label,
+                        model=model,
+                        success=False,
+                        error=f"stream error event: {chunk['error']}"[:500],
+                    )
                 usage = chunk.get("usage")
                 if usage:
                     prompt_tokens = usage.get("prompt_tokens", prompt_tokens)
@@ -145,6 +155,23 @@ async def stream_chat_completion(
             model=model,
             success=False,
             error="no content tokens received",
+        )
+
+    # A proxy such as the gateway ends the stream normally when its upstream breaks mid-way, so
+    # "some text arrived" is not proof of completion. LM Studio is exempt: it is known to drop
+    # finish_reason and usage (see below), and whether it still sends [DONE] then has not been
+    # measured. Its rows are kept, with saw_done recording what was seen.
+    if (
+        not saw_done
+        and finish_reason is None
+        and completion_tokens is None
+        and engine_label != "lmstudio"
+    ):
+        return RequestResult(
+            engine=engine_label,
+            model=model,
+            success=False,
+            error="stream ended without completion signal",
         )
 
     ttft_s = t_first_token - t_start
@@ -180,5 +207,6 @@ async def stream_chat_completion(
         total_time_s=total_time_s,
         tokens_per_sec=tokens_per_sec,
         finish_reason=finish_reason,
+        saw_done=saw_done,
         response_text="".join(text_parts),
     )

@@ -3,9 +3,12 @@ expected fields."""
 
 from __future__ import annotations
 
+import asyncio
+import json
 import sqlite3
 
 import httpx
+import pytest
 import respx
 
 from gateway.app import app
@@ -213,3 +216,54 @@ async def test_stream_read_failure_releases_capacity_and_logs_safe_category(
     assert row["success"] == 0
     assert row["error_message"] == "stream_read_error"
     assert "private upstream stream detail" not in row["error_message"]
+
+
+class DelayedTextSSEStream(httpx.AsyncByteStream):
+    """Sends a role-only event at once and the first text (if any) only after a pause."""
+
+    def __init__(self, text: str | None):
+        self._text = text
+
+    async def __aiter__(self):
+        yield b'data: {"choices":[{"delta":{"role":"assistant","content":""}}]}\n\n'
+        await asyncio.sleep(0.2)
+        if self._text is not None:
+            chunk = {"choices": [{"delta": {"content": self._text}}]}
+            yield f"data: {json.dumps(chunk)}\n\n".encode()
+        # Unusual but valid JSON shapes must pass through without breaking the stream.
+        for odd in (b"[1]", b'{"choices":{}}', b'{"choices":[null]}', b'{"choices":[{}]}'):
+            yield b"data: " + odd + b"\n\n"
+        yield b"data: [DONE]\n\n"
+
+    async def aclose(self):
+        pass
+
+
+@respx.mock
+@pytest.mark.parametrize("text", ["hi", None])
+async def test_stream_ttft_is_measured_at_first_text_not_first_event(gateway_client, db_path, text):
+    respx.post("http://only.test/v1/chat/completions").mock(
+        return_value=httpx.Response(
+            200,
+            stream=DelayedTextSSEStream(text),
+            headers={"Content-Type": "text/event-stream"},
+        )
+    )
+
+    resp = await gateway_client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "single-backend",
+            "stream": True,
+            "messages": [{"role": "user", "content": "hi"}],
+        },
+    )
+
+    # The wire bytes are untouched: every upstream event is still forwarded as is.
+    assert resp.content == b"".join([part async for part in DelayedTextSSEStream(text)])
+    [row] = _read_requests(db_path())
+    assert row["success"] == 1
+    if text is None:
+        assert row["ttft_ms"] is None
+    else:
+        assert row["ttft_ms"] >= 150
