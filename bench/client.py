@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 import httpx
 
+from gateway import stream_signals
+
 
 def build_messages(system_prompt: str, user_content: str) -> list[dict]:
     """Always includes an explicit system message -- see config.yaml's system_prompt comment
@@ -86,6 +88,7 @@ async def stream_chat_completion(
     completion_tokens: int | None = None
     finish_reason: str | None = None
     saw_done = False
+    saw_final_usage = False
     text_parts: list[str] = []
     n_content_chunks = 0
 
@@ -115,6 +118,8 @@ async def stream_chat_completion(
                 except json.JSONDecodeError:
                     continue
 
+                if not isinstance(chunk, dict):
+                    continue
                 now = time.perf_counter()
                 if chunk.get("error"):
                     return RequestResult(
@@ -123,22 +128,24 @@ async def stream_chat_completion(
                         success=False,
                         error=f"stream error event: {chunk['error']}"[:500],
                     )
-                usage = chunk.get("usage")
+                usage = stream_signals.token_counts(chunk.get("usage"))
                 if usage:
+                    if stream_signals.is_final_usage(chunk.get("choices"), usage):
+                        saw_final_usage = True
                     prompt_tokens = usage.get("prompt_tokens", prompt_tokens)
                     completion_tokens = usage.get("completion_tokens", completion_tokens)
 
-                choices = chunk.get("choices") or []
-                if choices:
-                    delta = choices[0].get("delta", {})
-                    content = delta.get("content")
+                choice = stream_signals.first_choice(chunk.get("choices"))
+                if choice:
+                    delta = choice.get("delta")
+                    content = delta.get("content") if isinstance(delta, dict) else None
                     if content:
                         if t_first_token is None:
                             t_first_token = now
                         t_last_token = now
                         text_parts.append(content)
                         n_content_chunks += 1
-                    fr = choices[0].get("finish_reason")
+                    fr = stream_signals.finish_reason(choice)
                     if fr:
                         finish_reason = fr
 
@@ -164,7 +171,7 @@ async def stream_chat_completion(
     if (
         not saw_done
         and finish_reason is None
-        and completion_tokens is None
+        and not saw_final_usage
         and engine_label != "lmstudio"
     ):
         return RequestResult(

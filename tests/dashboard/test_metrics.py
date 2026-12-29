@@ -47,6 +47,8 @@ def test_request_rate_uses_selected_observation_window() -> None:
     [
         ("connection_error", None, "Connection"),
         ("stream_read_error", None, "Streaming"),
+        ("stream_unconfirmed", 200, "Streaming"),
+        ("stream_error_event", 200, "Streaming"),
         ("HTTP 429", 429, "Backpressure"),
         ("HTTP 503", 503, "Upstream 5xx"),
         (None, None, None),

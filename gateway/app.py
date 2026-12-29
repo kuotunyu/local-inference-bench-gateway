@@ -276,6 +276,7 @@ async def chat_completions(request: Request):
                         yield chunk
                     total_ms = (time.perf_counter() - t_start) * 1000
                     ttft_ms = (t_first_text - t_start) * 1000 if t_first_text else None
+                    completion_error = handle.completion_error
                     await _log_request_safely(
                         db_path,
                         alias=alias,
@@ -283,7 +284,8 @@ async def chat_completions(request: Request):
                         model=backend.model,
                         stream=True,
                         status_code=200,
-                        success=True,
+                        success=completion_error is None,
+                        error_message=completion_error,
                         prompt_tokens=usage_holder.get("prompt_tokens"),
                         completion_tokens=usage_holder.get("completion_tokens"),
                         ttft_ms=ttft_ms,

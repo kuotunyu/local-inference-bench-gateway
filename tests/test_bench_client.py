@@ -36,6 +36,28 @@ async def test_stream_ending_without_any_completion_signal_is_a_failure():
     assert result.error == "stream ended without completion signal"
 
 
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"usage": {"completion_tokens": False}},
+        {"usage": {"completion_tokens": -1}},
+        {"usage": {"completion_tokens": "2"}},
+        {"choices": [{"finish_reason": True}]},
+        {"choices": [{"finish_reason": "  "}]},
+    ],
+)
+async def test_malformed_metadata_is_not_a_completion_signal(invalid):
+    result = await _run(TEXT, invalid)
+    assert result.success is False
+    assert result.error == "stream ended without completion signal"
+
+
+async def test_running_token_count_does_not_confirm_a_partial_response():
+    result = await _run({**TEXT, "usage": {"completion_tokens": 1}})
+    assert result.success is False
+    assert result.error == "stream ended without completion signal"
+
+
 @pytest.mark.parametrize("signal", [FINISH, USAGE, "[DONE]"], ids=["finish", "usage", "done"])
 async def test_any_single_completion_signal_is_enough(signal):
     result = await _run(TEXT, signal)

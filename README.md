@@ -109,6 +109,10 @@ sequenceDiagram
 
 Streaming request 從上游連線開始到 stream 結束、失敗或取消之前都佔用 limiter slot。如果連線已開始後才發生讀取錯誤，Gateway 會終止 stream 並記錄受控類別，不會偽造 `[DONE]` 或中途切換 Backend。
 
+**如何解讀成功率**　HTTP 200 表示已開始回應。串流還需收到 `[DONE]`、第一個選項的非空 `finish_reason`，或獨立用量事件的有效 `completion_tokens`，且未發生錯誤，Gateway 才記為成功。隨文字送來的累計用量不足以確認完成。缺少完成訊號時記為 `stream_unconfirmed`，收到錯誤事件時記為 `stream_error_event`。兩者都不計入成功筆數。
+
+效能評測另要求收到文字，直連 LM Studio 保留[既有例外](DESIGN.md#telemetry-boundary)。資料庫升級前的紀錄沿用當時的判定。儀表板若混合新舊紀錄，請分開比較兩個時期，避免把判定方式的改變解讀成服務品質變化。
+
 ## Benchmark 證據鏈
 
 這條證據鏈用五個 stage 分開 input、measurement、publication boundary、verification 與 presentation；三引擎 workload matrix 的每個 measured request 都先加入 random nonce，避免 repeated prefix cache 改變 prefill 量測性質（Gateway 延遲檢查例外：直連與經 Gateway 兩邊使用同一個固定 prompt，沒有 nonce）。

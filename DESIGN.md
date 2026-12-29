@@ -82,6 +82,20 @@ For successful streams, `ttft_ms` is the time to the first chunk with non-empty 
 Role-only chunks do not count, and a stream without text stores no TTFT. Rows written by earlier
 versions timed the first forwarded event instead.
 
+HTTP 200 can precede a partial answer. The gateway requires a `[DONE]` marker, a nonblank
+first-choice finish reason, or a usage-only event with a nonnegative integer completion count.
+Running counts attached to a choice do not establish completion. Even `finish_reason=length`
+indicates a protocol ending. This says nothing about answer quality. A clean EOF with no signal
+records `stream_unconfirmed`. An explicit error event overrides any marker and records
+`stream_error_event`. A read failure still records `stream_read_error` even after a finish
+reason. A downstream reader may already have seen that reason and cannot infer the later
+transport failure. A client disconnect can release the slot without a completed log row.
+
+The benchmark also requires text. Only direct LM Studio runs retain the historical exception
+for missing final metadata. The gateway can see upstream usage that a client opted out of.
+Existing SQLite rows have no rule version or raw stream to replay. They are left unchanged.
+Use separate time ranges or database files when comparing dashboard success rates across upgrades.
+
 ## Shutdown behavior
 
 The application lifespan owns the shared HTTP client and health-check task. Nested `finally`
