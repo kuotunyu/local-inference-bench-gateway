@@ -17,6 +17,7 @@ from typing import AsyncIterator, Callable
 
 import httpx
 
+from gateway import stream_signals
 from gateway.registry import Backend
 
 DEFAULT_TIMEOUT = httpx.Timeout(connect=5.0, read=120.0, write=10.0, pool=5.0)
@@ -95,6 +96,14 @@ class StreamHandle:
         self._ctx = ctx
         self.response = response
         self._closed = False
+        self.saw_completion = False
+        self.saw_error = False
+
+    @property
+    def completion_error(self) -> str | None:
+        if self.saw_error:
+            return "stream_error_event"
+        return None if self.saw_completion else "stream_unconfirmed"
 
     async def close(self) -> None:
         if not self._closed:
@@ -120,10 +129,8 @@ async def open_stream(
     return StreamHandle(ctx, response)
 
 
-def _has_text(choices: object) -> bool:
-    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-        return False
-    delta = choices[0].get("delta")
+def _has_text(choice: dict) -> bool:
+    delta = choice.get("delta")
     return isinstance(delta, dict) and bool(delta.get("content"))
 
 
@@ -141,6 +148,7 @@ async def forward_stream_chunks(
             if raw_line.startswith("data:"):
                 data = raw_line[len("data:") :].strip()
                 if data == "[DONE]":
+                    handle.saw_completion = True
                     yield b"data: [DONE]\n\n"
                     break
                 try:
@@ -150,12 +158,20 @@ async def forward_stream_chunks(
                 if isinstance(chunk, dict):
                     usage = chunk.get("usage")
                     choices = chunk.get("choices")
+                    choice = stream_signals.first_choice(choices)
+                    counts = stream_signals.token_counts(usage)
+                    if chunk.get("error"):
+                        handle.saw_error = True
+                    if stream_signals.finish_reason(choice) or stream_signals.is_final_usage(
+                        choices, counts
+                    ):
+                        handle.saw_completion = True
                     if usage:
-                        if usage_callback:
-                            usage_callback(usage)
-                        if not choices and not client_wants_usage:
+                        if counts and usage_callback:
+                            usage_callback(counts)
+                        if not choices and not client_wants_usage and not chunk.get("error"):
                             continue
-                    if text_callback and _has_text(choices):
+                    if text_callback and _has_text(choice):
                         text_callback()
             yield (raw_line + "\n\n").encode("utf-8")
     finally:

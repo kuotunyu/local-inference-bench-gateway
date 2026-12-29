@@ -62,6 +62,23 @@ def test_database_schema_is_versioned_and_indexed(gateway_client, db_path):
     assert indexes == {"idx_requests_timestamp", "idx_failover_events_timestamp"}
 
 
+def test_reopening_existing_database_keeps_historical_stream_outcome(gateway_client, db_path):
+    from gateway.db import init_db
+
+    conn = sqlite3.connect(db_path())
+    try:
+        conn.execute(
+            "INSERT INTO requests (timestamp, alias, stream, status_code, success) "
+            "VALUES ('2026-01-01T00:00:00+00:00', 'old', 1, 200, 1)"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    before = _read_requests(db_path())
+    init_db(db_path())
+    assert _read_requests(db_path()) == before
+
+
 @respx.mock
 async def test_successful_request_logs_expected_row(gateway_client, db_path):
     respx.post("http://primary.test/v1/chat/completions").mock(
@@ -237,6 +254,51 @@ class DelayedTextSSEStream(httpx.AsyncByteStream):
 
     async def aclose(self):
         pass
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("ending", "error"),
+    [
+        ("", "stream_unconfirmed"),
+        ('{"choices":[{"finish_reason":null}]}', "stream_unconfirmed"),
+        ('{"usage":{"prompt_tokens":5}}', "stream_unconfirmed"),
+        ('{"usage":{"completion_tokens":false}}', "stream_unconfirmed"),
+        (
+            '{"choices":[{"delta":{"content":"more"}}],"usage":{"completion_tokens":1}}',
+            "stream_unconfirmed",
+        ),
+        ('{"choices":[{"finish_reason":true}]}', "stream_unconfirmed"),
+        ('{"error":{"message":"private detail"}}\n\ndata: [DONE]', "stream_error_event"),
+        ('{"choices":[{"finish_reason":"length"}]}', None),
+        ('{"choices":[],"usage":{"completion_tokens":2}}', None),
+        ("[DONE]", None),
+    ],
+)
+async def test_stream_completion_is_verified_without_retry(gateway_client, db_path, ending, error):
+    body = 'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'
+    if ending:
+        body += f"data: {ending}\n\n"
+    route = respx.post("http://primary.test/v1/chat/completions").respond(
+        200, content=body.encode(), content_type="text/event-stream"
+    )
+    fallback = respx.post("http://fallback.test/v1/chat/completions").respond(500)
+    response = await gateway_client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "test-alias",
+            "stream": True,
+            "stream_options": {"include_usage": True},
+            "messages": [{"role": "user", "content": "hi"}],
+        },
+    )
+    assert response.status_code == 200 and response.text == body
+    assert route.call_count == 1 and not fallback.called
+    assert app.state.limiters["test-alias"].active == 0
+    [row] = _read_requests(db_path())
+    assert row["status_code"] == 200 and row["ttft_ms"] is not None
+    assert row["success"] == int(error is None)
+    assert row["error_message"] == error
 
 
 @respx.mock

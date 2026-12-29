@@ -211,6 +211,39 @@ async def test_streaming_truncated_4xx_body_releases_slot_and_response(ownership
 
 
 @respx.mock
+async def test_client_cancel_after_first_chunk_closes_once_without_retry(ownership_client):
+    sent = asyncio.Event()
+    closed = asyncio.Event()
+    close_count = 0
+
+    class PartialBody(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'
+            sent.set()
+            await asyncio.Event().wait()
+
+        async def aclose(self):
+            nonlocal close_count
+            close_count += 1
+            closed.set()
+
+    primary = respx.post(PRIMARY).mock(
+        return_value=httpx.Response(
+            200, stream=PartialBody(), headers={"Content-Type": "text/event-stream"}
+        )
+    )
+    task = asyncio.create_task(ownership_client.post("/v1/chat/completions", json=_payload(True)))
+    await asyncio.wait_for(sent.wait(), timeout=5)
+    assert _limiter().active == 1
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await asyncio.wait_for(closed.wait(), timeout=5)
+    assert close_count == 1 and primary.call_count == 1
+    assert _limiter().active == 0
+
+
+@respx.mock
 async def test_successful_stream_holds_slot_until_consumed(ownership_client):
     """The other half of the contract: the route-level cleanup must NOT release a stream that
     was handed to StreamingResponse, or the slot is free while the stream is still running."""
